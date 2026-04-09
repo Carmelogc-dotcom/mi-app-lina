@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Gestión Inteligente de Medicación</title>
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        margin: 0;
+        background: #f4f8fb;
+        color: #333;
+    }
+
+    header {
+        background: #0d6efd;
+        color: white;
+        padding: 15px;
+        text-align: center;
+        font-size: 20px;
+    }
+
+    .container {
+        padding: 20px;
+        max-width: 900px;
+        margin: auto;
+    }
+
+    input, select, button {
+        padding: 10px;
+        margin: 5px 0;
+        width: 100%;
+        border-radius: 6px;
+        border: 1px solid #ccc;
+    }
+
+    button {
+        background: #0d6efd;
+        color: white;
+        cursor: pointer;
+        border: none;
+    }
+
+    button:hover {
+        background: #0b5ed7;
+    }
+
+    .alert {
+        background: orange;
+        color: white;
+        padding: 10px;
+        margin-top: 10px;
+        display: none;
+    }
+
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 20px;
+        background: white;
+    }
+
+    th, td {
+        padding: 10px;
+        border: 1px solid #ddd;
+        text-align: center;
+    }
+
+    .missed {
+        background: #ffcccc;
+    }
+
+    /* Pantalla de bloqueo */
+    #overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0,0,0,0.9);
+        color: white;
+        display: none;
+        justify-content: center;
+        align-items: center;
+        flex-direction: column;
+        z-index: 999;
+    }
+
+    #overlay button {
+        width: 200px;
+        font-size: 18px;
+        background: #198754;
+    }
+
+</style>
+</head>
+<body>
+
+<header>💊 Gestión Inteligente de Medicación</header>
+
+<div class="container">
+
+    <h3>Buscador de Medicamentos</h3>
+    <input type="text" id="search" placeholder="Buscar medicamento...">
+    <select id="results"></select>
+
+    <h3>Programar Toma</h3>
+    <input type="number" id="dose" placeholder="Dosis (mg)">
+    <input type="time" id="time">
+    <button onclick="addMedication()">Añadir</button>
+
+    <div class="alert" id="doseAlert">
+        ⚠️ Dosis superior a la recomendada
+    </div>
+
+    <h3>Historial</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Medicamento</th>
+                <th>Dosis</th>
+                <th>Hora</th>
+                <th>Estado</th>
+            </tr>
+        </thead>
+        <tbody id="history"></tbody>
+    </table>
+
+</div>
+
+<!-- Overlay -->
+<div id="overlay">
+    <h1>⏰ Hora de tomar medicación</h1>
+    <p id="overlayText"></p>
+    <button onclick="confirmDose()">Confirmar Toma</button>
+</div>
+
+<script>
+/* Base de datos simulada */
+const medicationsDB = [
+    {name: "Paracetamol", maxDose: 1000},
+    {name: "Ibuprofeno", maxDose: 600},
+    {name: "Amoxicilina", maxDose: 500},
+    {name: "Aspirina", maxDose: 500},
+    {name: "Omeprazol", maxDose: 40},
+    {name: "Gelocatil", maxDose: 1000},
+    {name: "Vitamina C", maxDose: 2000},
+    {name: "Melatonina", maxDose: 5},
+    {name: "Valeriana", maxDose: 600},
+    {name: "Enantyum", maxDose: 25}
+];
+
+let selectedMed = null;
+let schedule = JSON.parse(localStorage.getItem("schedule")) || [];
+
+/* Buscador */
+document.getElementById("search").addEventListener("input", function() {
+    let query = this.value.toLowerCase();
+    let results = medicationsDB.filter(m => m.name.toLowerCase().includes(query));
+
+    let select = document.getElementById("results");
+    select.innerHTML = "";
+    results.forEach(m => {
+        let opt = document.createElement("option");
+        opt.value = m.name;
+        opt.textContent = m.name;
+        select.appendChild(opt);
+    });
+
+    selectedMed = medicationsDB.find(m => m.name === select.value);
+});
+
+/* Selección */
+document.getElementById("results").addEventListener("change", function() {
+    selectedMed = medicationsDB.find(m => m.name === this.value);
+});
+
+/* Añadir medicación */
+function addMedication() {
+    if (!selectedMed) return;
+
+    let dose = parseInt(document.getElementById("dose").value);
+    let time = document.getElementById("time").value;
+
+    if (dose > selectedMed.maxDose) {
+        document.getElementById("doseAlert").style.display = "block";
+    } else {
+        document.getElementById("doseAlert").style.display = "none";
+    }
+
+    schedule.push({
+        name: selectedMed.name,
+        dose,
+        time,
+        taken: false
+    });
+
+    localStorage.setItem("schedule", JSON.stringify(schedule));
+    renderHistory();
+}
+
+/* Historial */
+function renderHistory() {
+    let tbody = document.getElementById("history");
+    tbody.innerHTML = "";
+
+    schedule.forEach((item, index) => {
+        let tr = document.createElement("tr");
+
+        let now = new Date();
+        let currentTime = now.toTimeString().slice(0,5);
+
+        if (!item.taken && currentTime > item.time) {
+            tr.classList.add("missed");
+        }
+
+        tr.innerHTML = `
+            <td>${item.name}</td>
+            <td>${item.dose} mg</td>
+            <td>${item.time}</td>
+            <td>${item.taken ? "✅ Tomado" : "⏳ Pendiente"}</td>
+        `;
+
+        tbody.appendChild(tr);
+    });
+}
+
+/* Sistema de alerta */
+setInterval(() => {
+    let now = new Date().toTimeString().slice(0,5);
+
+    schedule.forEach((item, index) => {
+        if (!item.taken && item.time === now) {
+            showOverlay(item, index);
+        }
+    });
+}, 30000);
+
+/* Overlay bloqueo */
+let currentIndex = null;
+
+function showOverlay(item, index) {
+    currentIndex = index;
+    document.getElementById("overlay").style.display = "flex";
+    document.getElementById("overlayText").innerText =
+        `${item.name} - ${item.dose} mg`;
+}
+
+/* Confirmación obligatoria */
+function confirmDose() {
+    if (currentIndex !== null) {
+        schedule[currentIndex].taken = true;
+        localStorage.setItem("schedule", JSON.stringify(schedule));
+        renderHistory();
+    }
+
+    document.getElementById("overlay").style.display = "none";
+}
+
+/* Inicialización */
+renderHistory();
+
+</script>
+
+</body>
+</html>
